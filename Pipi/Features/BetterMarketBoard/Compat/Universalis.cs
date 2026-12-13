@@ -263,6 +263,8 @@ public static class Universalis
 
     private static readonly TimeSpan FailedRetryAfter = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DefaultMirrorCooldown = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MirrorFailureCooldown = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MirrorTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan MaxThrottleWait = TimeSpan.FromSeconds(10);
     private static readonly ConcurrentDictionary<string, Slot> Slots = new();
     private static readonly SemaphoreSlim Gate = new(MaxConcurrentRequests);
@@ -368,7 +370,8 @@ public static class Universalis
     /// <summary>
     /// Fetches <paramref name="path"/> with at most <see cref="MaxConcurrentRequests"/> requests in flight. Rate-limit
     /// answers (429/503) from the mirror put it on cooldown for its Retry-After and the request goes to universalis.app;
-    /// rate limits from universalis.app are retried after a short wait. Other HTTP errors fail immediately.
+    /// network errors, timeouts and other 5xx from the mirror put it on a longer cooldown the same way.
+    /// Rate limits from universalis.app are retried after a short wait. Other HTTP errors fail immediately.
     /// </summary>
     private static async Task<T?> DownloadAsync<T>(string path, Func<JsonElement, T?> parse, CancellationToken token) where T : class
     {
@@ -407,17 +410,52 @@ public static class Universalis
     {
         if (PreferMirror && DateTime.UtcNow.Ticks >= Interlocked.Read(ref mirrorCooldownUntilTicks))
         {
-            var mirrored = await Http.GetAsync(ChinaMirrorBaseUrl + path, token).ConfigureAwait(false);
-            if (!IsRateLimited(mirrored.StatusCode))
-                return mirrored;
+            var mirrored = await TrySendToMirrorAsync(path, token).ConfigureAwait(false);
+            if (mirrored != null)
+            {
+                if (!IsRateLimited(mirrored.StatusCode) && (int)mirrored.StatusCode < 500)
+                    return mirrored;
 
-            var cooldown = RetryAfter(mirrored) ?? DefaultMirrorCooldown;
-            Interlocked.Exchange(ref mirrorCooldownUntilTicks, (DateTime.UtcNow + cooldown).Ticks);
-            Plugin.Log.Debug($"Universalis mirror rate limited ({(int)mirrored.StatusCode}); using universalis.app for {cooldown.TotalSeconds:0}s");
-            mirrored.Dispose();
+                // 限流按 Retry-After 冷却；其他 5xx（网关错误等）视为镜像故障
+                var cooldown = IsRateLimited(mirrored.StatusCode)
+                                   ? RetryAfter(mirrored) ?? DefaultMirrorCooldown
+                                   : MirrorFailureCooldown;
+                StartMirrorCooldown(cooldown, $"HTTP {(int)mirrored.StatusCode}");
+                mirrored.Dispose();
+            }
         }
 
         return await Http.GetAsync(OfficialBaseUrl + path, token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 请求镜像；DNS 失败、连接/TLS 错误或超时时让镜像进入冷却并返回 null，由调用方改走 universalis.app。
+    /// 镜像域名失效时，若不回退，每个请求都会重试失败，界面就会一直停在“加载中”。
+    /// </summary>
+    private static async Task<HttpResponseMessage?> TrySendToMirrorAsync(string path, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(MirrorTimeout);
+        try
+        {
+            return await Http.GetAsync(ChinaMirrorBaseUrl + path, timeout.Token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            StartMirrorCooldown(MirrorFailureCooldown, ex.Message);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            StartMirrorCooldown(MirrorFailureCooldown, $"timed out after {MirrorTimeout.TotalSeconds:0}s");
+        }
+
+        return null;
+    }
+
+    private static void StartMirrorCooldown(TimeSpan cooldown, string reason)
+    {
+        Interlocked.Exchange(ref mirrorCooldownUntilTicks, (DateTime.UtcNow + cooldown).Ticks);
+        Plugin.Log.Debug($"Universalis mirror unavailable ({reason}); using universalis.app for {cooldown.TotalSeconds:0}s");
     }
 
     private static bool IsRateLimited(System.Net.HttpStatusCode status) =>

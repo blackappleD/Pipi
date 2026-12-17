@@ -33,6 +33,14 @@ ImGui 无法折叠已停靠的窗口。Pipi 让浮动停靠组可以收起到只
 
 注意：远程查询和购买会向服务器发送平时只在市场布告板前才会发送的请求，请自行评估风险；自动购买无需确认，请设置合理的监控价和上限。
 
+### 游戏多开（移植自 Daily Routines）
+
+移植自 Daily Routines 的「自动解除游戏多开限制」模块，原作者 Fragile。
+
+- 游戏启动时会占用名为 `6AA83AB5-…_ffxiv_game00` / `_ffxiv_game01` 的互斥体，两个都被占用时新客户端拒绝启动，所以默认最多同时开两个。
+- 在设置中开启「自动解除游戏多开限制」后，Pipi 每次加载时关闭本客户端持有的这些互斥体，本客户端不再占名额；开启时也会立即执行一次，设置里还有「立即解除」按钮。
+- 已在运行的客户端都装了 Pipi 并开启此项，就能继续开新的客户端。
+
 ## 安装
 
 在 Dalamud 中添加自定义插件仓库：
@@ -75,3 +83,5 @@ Pipi 以 [GNU AGPL v3](LICENSE) 授权。
 - `BetterMarketBoard*.cs`：来自 [DailyRoutines.ModulesPublic](https://github.com/Dalamud-DailyRoutines/DailyRoutines.ModulesPublic) `7569a18`。
 - `Compat/Common/`：来自 [DailyRoutines.Common](https://github.com/Dalamud-DailyRoutines/DailyRoutines.Common) `2d1b52e`。
 - `Compat/` 其余文件为 Pipi 编写的兼容层（替代 Daily Routines 框架与 OmenTools 的相关接口；Universalis 客户端按其公开 API 实现，界面文本由 Pipi 撰写）。
+
+`Pipi/Features/MultipleGames/MultipleGamesUnlocker.cs` 移植自 Daily Routines 的 `AutoAllowMultipleGames` 模块（原作者 Fragile，AGPL-3.0），文件头注明了修改内容。

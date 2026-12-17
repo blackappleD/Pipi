@@ -22,6 +22,8 @@ public sealed class Plugin : IDalamudPlugin
     {
         config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         dockCollapser = new DockCollapser(config.DockCollapse, SaveConfig);
+        if (config.AllowMultipleGames)
+            Features.MultipleGames.MultipleGamesUnlocker.Unlock();
         marketBoard = new Features.BetterMarketBoard.Compat.BetterMarketBoardHost(windowSystem);
         configWindow = new ConfigWindow(config, dockCollapser, marketBoard, SaveConfig);
         windowSystem.AddWindow(configWindow);

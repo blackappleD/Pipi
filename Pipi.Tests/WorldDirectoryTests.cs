@@ -6,45 +6,49 @@ namespace Pipi.Tests;
 
 public class WorldDirectoryTests
 {
-    private static readonly Dictionary<uint, string> Names = new()
-    {
-        [1042] = "拉诺西亚", [1060] = "萌芽池",
-        [1076] = "白金幻象", [1176] = "梦羽宝境",
-        [1179] = "琥珀原",
-        [1192] = "水晶塔",
-        [90]   = "Aegis",
-    };
-
-    private static readonly Dictionary<uint, string> LocalDCs = new()
-    {
-        [1042] = "陆行鸟", [1060] = "陆行鸟",
-        [1076] = "莫古力", [1176] = "莫古力",
-        [1179] = "猫小胖",
-        [1192] = "豆豆柴",
-    };
+    // Universalis /api/v2/data-centers 当前返回的国服数据：28 个服务器全部在"陆行鸟"下
+    private static readonly uint[] UniversalisChinaWorlds =
+    [
+        1167, 1081, 1042, 1044, 1060, 1173, 1174, 1175,
+        1172, 1076, 1171, 1170, 1113, 1121, 1166, 1176,
+        1043, 1169, 1106, 1045, 1177, 1178, 1179,
+        1192, 1183, 1180, 1186, 1201
+    ];
 
     private static Dictionary<string, Dictionary<string, Dictionary<uint, string>>> Build(params DC[] dcs) =>
-        WorldDirectory.Build(dcs, id => Names.GetValueOrDefault(id, ""), id => LocalDCs.GetValueOrDefault(id));
+        WorldDirectory.Build(dcs, id => $"W{id}");
 
     [Fact]
-    public void SplitsLumpedChinaDataCenterByLocalDcName()
+    public void SplitsLumpedChinaDataCenterIntoRealDataCenters()
     {
-        var result = Build(new DC("中国", "陆行鸟", [1042, 1060, 1076, 1176, 1179, 1192]));
+        var china = Build(new DC("中国", "陆行鸟", UniversalisChinaWorlds))["中国"];
 
-        var china = result["中国"];
         Assert.Equal(["陆行鸟", "莫古力", "猫小胖", "豆豆柴"], china.Keys);
-        Assert.Equal([1042u, 1060u], china["陆行鸟"].Keys);
-        Assert.Equal([1076u, 1176u], china["莫古力"].Keys);
-        Assert.Equal("琥珀原", china["猫小胖"][1179]);
-        Assert.Equal("水晶塔", china["豆豆柴"][1192]);
+        Assert.Equal(8, china["陆行鸟"].Count);
+        Assert.Equal(8, china["莫古力"].Count);
+        Assert.Equal(7, china["猫小胖"].Count);
+        Assert.Equal(5, china["豆豆柴"].Count);
+        Assert.Contains(1042u, china["陆行鸟"].Keys); // 拉诺西亚
+        Assert.Contains(1176u, china["莫古力"].Keys); // 梦羽宝境
+        Assert.Contains(1179u, china["猫小胖"].Keys); // 琥珀原
+        Assert.Contains(1180u, china["豆豆柴"].Keys); // 太阳海岸
+        Assert.Equal("W1180", china["豆豆柴"][1180]);
     }
 
     [Fact]
-    public void FallsBackToRemoteDcNameWhenLocalMissing()
+    public void UnknownChinaWorldStaysUnderRemoteDcName()
     {
-        var result = Build(new DC("Japan", "Elemental", [90]));
+        var china = Build(new DC("中国", "陆行鸟", [1042, 1999]))["中国"];
 
-        Assert.Equal("Aegis", result["Japan"]["Elemental"][90]);
+        Assert.Equal([1042u, 1999u], china["陆行鸟"].Keys);
+    }
+
+    [Fact]
+    public void OtherRegionsKeepRemoteDcName()
+    {
+        var result = Build(new DC("Japan", "Elemental", [90, 68]));
+
+        Assert.Equal([90u, 68u], result["Japan"]["Elemental"].Keys);
     }
 
     [Fact]

@@ -2,7 +2,7 @@
 // https://github.com/Dalamud-DailyRoutines/DailyRoutines.ModulesPublic @ 7569a18, licensed under the GNU AGPL v3.
 // Modified for Pipi by blackappleD, 2026-10-25: namespace/using changes; Daily Routines framework calls are
 // served by Pipi's compatibility layer in Compat/; Daily Routines IPC providers removed.
-// Modified for Pipi by blackappleD, 2026-12-22: data center names come from the local World sheet (Universalis lumps all CN worlds into one DC).
+// Modified for Pipi by blackappleD, 2026-12-22: split CN worlds into their real data centers (Universalis lumps them into one DC).
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #nullable disable warnings
@@ -137,12 +137,11 @@ public unsafe partial class BetterMarketBoard : ModuleBase
                     !RemoteUniversalisCatalog.TryGetWorlds(out var worlds))
                     return false;
 
-                // Universalis 把国服全部服务器归到一个"陆行鸟"数据中心，大区名改用游戏本地数据
+                // Universalis 把国服全部服务器归到一个"陆行鸟"数据中心，这里按真实大区拆开
                 var newAllWorlds = WorldDirectory.Build
                 (
                     dataCenters.Select(dc => new WorldDirectory.RemoteDataCenter(dc.Region, dc.Name, dc.Worlds)),
-                    worldID => worlds.FirstOrDefault(w => w.ID == worldID)?.Name ?? string.Empty,
-                    GetLocalDataCenterName
+                    worldID => worlds.FirstOrDefault(w => w.ID == worldID)?.Name ?? string.Empty
                 );
 
                 allWorlds        = newAllWorlds;

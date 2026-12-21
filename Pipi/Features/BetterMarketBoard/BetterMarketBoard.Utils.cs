@@ -2,6 +2,7 @@
 // https://github.com/Dalamud-DailyRoutines/DailyRoutines.ModulesPublic @ 7569a18, licensed under the GNU AGPL v3.
 // Modified for Pipi by blackappleD, 2026-10-25: namespace/using changes; Daily Routines framework calls are
 // served by Pipi's compatibility layer in Compat/; Daily Routines IPC providers removed.
+// Modified for Pipi by blackappleD, 2026-12-22: data center names come from the local World sheet (Universalis lumps all CN worlds into one DC).
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #nullable disable warnings
@@ -32,6 +33,22 @@ public unsafe partial class BetterMarketBoard
         GameState.IsLoggedIn                  &&
         GameState.ContentFinderCondition == 0 &&
         !ICondition.Instance()[ConditionFlag.OnFreeTrial];
+
+    /// <summary>从游戏本地数据读取服务器所属大区名（如 陆行鸟/莫古力/猫小胖/豆豆柴），取不到返回 null。</summary>
+    private static string? GetLocalDataCenterName
+    (
+        uint worldID
+    )
+    {
+        if (!LuminaGetter.TryGetRow<Lumina.Excel.Sheets.World>(worldID, out var world))
+            return null;
+
+        if (world.DataCenter.RowId == 0 || world.DataCenter.ValueNullable is not { } dc)
+            return null;
+
+        var name = dc.Name.ToString();
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
 
     private static bool IsOwnRetainer
     (

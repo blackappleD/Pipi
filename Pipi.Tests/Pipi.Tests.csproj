@@ -15,5 +15,6 @@
     <!-- Link the ImGui-free logic directly so tests don't need a Dalamud install. -->
     <ItemGroup>
         <Compile Include="..\Pipi\Features\DockCollapse\DockGeometry.cs" Link="DockGeometry.cs" />
+        <Compile Include="..\Pipi\Features\BetterMarketBoard\WorldDirectory.cs" Link="WorldDirectory.cs" />
     </ItemGroup>
 </Project>

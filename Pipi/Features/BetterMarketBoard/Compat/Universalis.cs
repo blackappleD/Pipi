@@ -256,7 +256,7 @@ public static class Universalis
 
     // Universalis allows ~8 concurrent connections per IP; the module asks for one aggregate per world at once.
     private const int MaxConcurrentRequests = 4;
-    private const int MaxAttempts = 3;
+    private const int MaxAttempts = 4;
 
     private static readonly TimeSpan FailedRetryAfter = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxThrottleWait = TimeSpan.FromSeconds(10);
@@ -359,8 +359,8 @@ public static class Universalis
 
     /// <summary>
     /// Fetches <paramref name="path"/> from universalis.app with at most <see cref="MaxConcurrentRequests"/> requests in
-    /// flight. Rate limits (429/503) and network-level failures are retried after a short wait; other HTTP errors fail
-    /// immediately.
+    /// flight. Rate limits (429/503), Universalis' spurious 400s, gateway 5xx and network-level failures are retried
+    /// after a short wait; other HTTP errors fail immediately.
     /// </summary>
     private static async Task<T?> DownloadAsync<T>(string path, Func<JsonElement, T?> parse, CancellationToken token) where T : class
     {
@@ -371,7 +371,7 @@ public static class Universalis
             try
             {
                 using var response = await Http.GetAsync(OfficialBaseUrl + path, token).ConfigureAwait(false);
-                if (!IsRateLimited(response.StatusCode) || attempt >= MaxAttempts)
+                if (!IsTransient(response.StatusCode) || attempt >= MaxAttempts)
                 {
                     response.EnsureSuccessStatusCode();
                     await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -379,7 +379,10 @@ public static class Universalis
                     return parse(document.RootElement);
                 }
 
-                wait = Min(RetryAfter(response) ?? TimeSpan.FromSeconds(attempt * 2), MaxThrottleWait);
+                var backoff = IsRateLimited(response.StatusCode)
+                    ? TimeSpan.FromSeconds(attempt * 2)
+                    : TimeSpan.FromMilliseconds(attempt * 500);
+                wait = Min(RetryAfter(response) ?? backoff, MaxThrottleWait);
             }
             catch (HttpRequestException ex) when (ex.StatusCode == null && attempt < MaxAttempts)
             {
@@ -397,6 +400,15 @@ public static class Universalis
 
     private static bool IsRateLimited(System.Net.HttpStatusCode status) =>
         status is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable;
+
+    // universalis.app 源站会对完全合法的请求随机返回 400（空 ProblemDetails，2026-12 实测约 10%~20%），
+    // 同一 URL 立即重试即可成功，所以 400 和网关类 5xx 都按瞬时错误短暂退避后重试。
+    private static bool IsTransient(System.Net.HttpStatusCode status) =>
+        IsRateLimited(status) ||
+        status is System.Net.HttpStatusCode.BadRequest
+            or System.Net.HttpStatusCode.InternalServerError
+            or System.Net.HttpStatusCode.BadGateway
+            or System.Net.HttpStatusCode.GatewayTimeout;
 
     private static TimeSpan? RetryAfter(HttpResponseMessage response) =>
         response.Headers.RetryAfter switch

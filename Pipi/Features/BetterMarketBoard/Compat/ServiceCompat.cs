@@ -9,6 +9,7 @@ using Dalamud.Game.Gui.ContextMenu;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.ManagedFontAtlas;
@@ -144,6 +145,7 @@ public sealed unsafe class ContextMenuManager : IDisposable
     {
         if (subscribed)
             return;
+        entries.Add(CopyItemNameEntry.Instance);
         Plugin.ContextMenu.OnMenuOpened += OnMenuOpened;
         subscribed = true;
     }
@@ -201,6 +203,33 @@ public sealed unsafe class ContextMenuManager : IDisposable
         }
 
         return ItemIds.Normalize(raw, out _);
+    }
+
+    private sealed class CopyItemNameEntry : ContextMenuEntry
+    {
+        public static readonly CopyItemNameEntry Instance = new();
+
+        public override string Identifier => "CopyItemName";
+
+        public override ContextMenuItem? Create(ContextMenuOpenedArgs args)
+        {
+            if (args.TargetItemID == 0 || !args.TargetItemRow.IsValid)
+                return null;
+
+            var itemName = args.TargetItemRow.Value.Name.ToString();
+            if (string.IsNullOrWhiteSpace(itemName))
+                return null;
+
+            return new ContextMenuItem
+            {
+                Name = "复制道具",
+                OnClicked = _ =>
+                {
+                    ImGui.SetClipboardText(itemName);
+                    NotifyHelper.Instance().NotificationSuccess($"已复制道具：{itemName}");
+                },
+            };
+        }
     }
 }
 

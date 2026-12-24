@@ -170,7 +170,7 @@ public sealed unsafe class ContextMenuManager : IDisposable
             raw.AddMenuItem(new MenuItem
             {
                 Name = item.Name,
-                PrefixChar = 'P',
+                PrefixChar = entry.Identifier == "CopyItemName" ? 'C' : 'P',
                 OnClicked = clicked => item.OnClicked?.Invoke(clicked),
             });
         }
@@ -222,11 +222,11 @@ public sealed unsafe class ContextMenuManager : IDisposable
 
             return new ContextMenuItem
             {
-                Name = "复制道具",
+                Name = "复制名称",
                 OnClicked = _ =>
                 {
                     ImGui.SetClipboardText(itemName);
-                    NotifyHelper.Instance().NotificationSuccess($"已复制道具：{itemName}");
+                    NotifyHelper.Instance().NotificationSuccess($"已复制名称：{itemName}");
                 },
             };
         }

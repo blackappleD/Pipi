@@ -170,7 +170,7 @@ public sealed unsafe class ContextMenuManager : IDisposable
             raw.AddMenuItem(new MenuItem
             {
                 Name = item.Name,
-                PrefixChar = entry.Identifier == "CopyItemName" ? 'C' : 'P',
+                PrefixChar = 'P',
                 OnClicked = clicked => item.OnClicked?.Invoke(clicked),
             });
         }
